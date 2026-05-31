@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
-import 'dart:convert';
+import 'package:supabase_flutter/supabase_flutter.dart'; // Ganti http dengan supabase
 
 class CartScreen extends StatefulWidget {
   final List<Map<String, dynamic>> cartItems;
@@ -13,6 +12,9 @@ class CartScreen extends StatefulWidget {
 
 class _CartScreenState extends State<CartScreen> {
   bool isCheckingOut = false;
+  
+  // Memanggil mesin Supabase
+  final supabase = Supabase.instance.client;
 
   int get calculateTotal {
     int total = 0;
@@ -28,32 +30,49 @@ class _CartScreenState extends State<CartScreen> {
     setState(() { isCheckingOut = true; });
 
     try {
-      final response = await http.post(
-        Uri.parse('http://127.0.0.1:8000/api/checkout'),
-        headers: {'Content-Type': 'application/json'},
-        body: json.encode({
-          'user_id': 1, 
-          'order_type': 'pickup', 
-          'payment_method': 'cash_on_pickup',
-          'items': widget.cartItems,
-        }),
-      );
+      // 1. Simpan data ke tabel 'orders' di Supabase
+      final orderResponse = await supabase.from('orders').insert({
+        'user_id': 1, // ID dummy sementara
+        'invoice_number': 'INV-${DateTime.now().millisecondsSinceEpoch}',
+        'total_amount': calculateTotal,
+        'order_type': 'pickup',
+        'status': 'pending'
+      }).select().single(); // select().single() untuk mengembalikan ID order yang baru dibuat
 
-      if (response.statusCode == 201) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Pesanan Berhasil Dibuat! Silakan ambil di warung.'), backgroundColor: Colors.green),
-        );
-        widget.cartItems.clear(); // Kosongkan keranjang
-        Navigator.pop(context); // Kembali ke halaman utama
-      } else {
-        throw Exception('Gagal Checkout');
-      }
+      final orderId = orderResponse['id'];
+
+      // 2. Siapkan rincian barang untuk dimasukkan ke 'order_items'
+      final itemsToInsert = widget.cartItems.map((item) => {
+        'order_id': orderId,
+        'product_id': item['product_id'],
+        'quantity': item['quantity'],
+        'price': item['price'],
+      }).toList();
+
+      // 3. Simpan rincian barang ke tabel 'order_items'
+      await supabase.from('order_items').insert(itemsToInsert);
+
+      // INI DIA PELINDUNGNYA: Mencegah error context setelah await
+      if (!mounted) return;
+
+      // 4. Munculkan notifikasi sukses dan tutup halaman
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Pesanan Berhasil Dibuat! Silakan ambil di warung.'), backgroundColor: Colors.green),
+      );
+      widget.cartItems.clear(); // Kosongkan keranjang
+      Navigator.pop(context); // Kembali ke halaman utama
+
     } catch (e) {
+      // Pelindung context untuk bagian error
+      if (!mounted) return;
+      
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Error: $e'), backgroundColor: Colors.red),
       );
     } finally {
-      setState(() { isCheckingOut = false; });
+      if (mounted) {
+        setState(() { isCheckingOut = false; });
+      }
     }
   }
 

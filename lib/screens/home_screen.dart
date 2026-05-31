@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
-import 'dart:convert';
+import 'package:supabase_flutter/supabase_flutter.dart';
+// import 'package:http/http.dart' as http;
+// import 'dart:convert';
 import 'cart_screen.dart'; // Pastikan file cart_screen.dart sudah ada di folder yang sama
 
 class HomeScreen extends StatefulWidget {
@@ -17,6 +18,8 @@ class _HomeScreenState extends State<HomeScreen> {
   // Variabel untuk menyimpan barang yang masuk keranjang
   List<Map<String, dynamic>> cartItems = []; 
 
+  final supabase = Supabase.instance.client; //benarkah???
+
   @override
   void initState() {
     super.initState();
@@ -25,17 +28,18 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> fetchProducts() async {
     try {
-      final response = await http.get(Uri.parse('http://127.0.0.1:8000/api/products'));
-      if (response.statusCode == 200) {
-        final data = json.decode(response.body);
-        setState(() {
-          products = data['data'];
-          isLoading = false;
-        });
-      }
+      // LANGKAH 3: Minta data ke Supabase 
+      // (Logika: Dari tabel 'products', pilih semua data)
+      final response = await supabase.from('products').select();
+
+      // LANGKAH 4: Simpan datanya ke layar
+      setState(() {
+        products = response; // Langsung masukkan, tidak perlu di-decode JSON lagi!
+        isLoading = false;
+      });
     } catch (e) {
       setState(() { isLoading = false; });
-      print("Error: $e");
+      print("Error Supabase: $e");
     }
   }
 
